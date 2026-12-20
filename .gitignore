@@ -2,3 +2,5 @@ time_series_15min_singleindex.csv
 dwd_radiation.csv
 opsd_hourly.csv
 __pycache__/
+*.py[cod]
+.venv/

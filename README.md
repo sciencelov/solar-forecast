@@ -119,6 +119,21 @@ pip install -r requirements.txt
 python3 solar_forecast.py
 ```
 
+The implementation is split by responsibility:
+
+- `solar_forecast/config.py` - experiment paths and parameters
+- `solar_forecast/data.py` - OPSD/DWD loading and alignment
+- `solar_forecast/features.py` - model input construction
+- `solar_forecast/models.py` - fitting, diagnostics, and metrics
+- `solar_forecast/plotting.py` - figure generation
+- `solar_forecast/pipeline.py` - orchestration and report assembly
+
+Run the focused unit tests with:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
 The first run downloads the DWD data and caches it in `dwd_radiation.csv`. Tables and figures are written to `results/`. `requirements.txt` lists the package versions this was run with; the `wetterdienst` API has changed between versions.
 
 ## Limitations
