@@ -2,6 +2,13 @@
 
 Train: before 2018-01-01; test: from 2018-01-01. Metrics on daytime hours only.
 
+## Effect of the one-hour shift (proportional model, all test hours)
+
+|   radiation_shift_h |   rmse_all_hours |   change_vs_no_shift |
+|--------------------:|-----------------:|---------------------:|
+|                   0 |           0.046  |               0      |
+|                  -1 |           0.0322 |              -0.2986 |
+
 ## Lag check (should peak at 0)
 
 |   lag_h |   corr |

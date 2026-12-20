@@ -59,7 +59,7 @@ def load_dwd() -> pd.DataFrame:
     return dwd
 
 
-def build_dataset() -> pd.DataFrame:
+def build_dataset(shift: int = -1) -> pd.DataFrame:
     opsd = load_opsd()
     dwd = load_dwd()
 
@@ -67,9 +67,10 @@ def build_dataset() -> pd.DataFrame:
     grid = pd.date_range(START, END + " 23:00", freq="1h", tz="UTC")
     rad = rad.reindex(grid)  # missing hours become NaN
 
-    # DWD stamps hourly sums at the END of the hour, OPSD at the START:
-    # shift radiation by one hour so both describe the same hour.
-    rad_mean = rad.mean(axis=1).shift(-1).rename("rad_mean")
+    # DWD stamps hourly solar sums at the END of the hour (timestamp_position "end" in the
+    # wetterdienst metadata), OPSD at the START of the period: shift radiation by one hour so
+    # both describe the same hour. shift=0 disables this (used to measure its effect).
+    rad_mean = rad.mean(axis=1).shift(shift).rename("rad_mean")
 
     df = opsd.join(rad_mean, how="inner")
     df["cf"] = df["DE_solar_generation_actual"] / df["DE_solar_capacity"]  # capacity factor
@@ -185,6 +186,20 @@ def walk_forward(df: pd.DataFrame, window: int = 2) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("test_year")
 
 
+def alignment_effect() -> pd.DataFrame:
+    """Error of the proportional model on the test years (all hours) without and with the shift."""
+    rows = []
+    for shift in (0, -1):
+        d = build_dataset(shift)
+        tr, te = d[d.index < TRAIN_END], d[d.index >= TRAIN_END]
+        a = fit_proportional(tr)
+        rmse = float(np.sqrt(((te["cf"] - a * te["rad_mean"]) ** 2).mean()))
+        rows.append({"radiation_shift_h": shift, "rmse_all_hours": rmse})
+    out = pd.DataFrame(rows).set_index("radiation_shift_h")
+    out["change_vs_no_shift"] = out["rmse_all_hours"] / out.loc[0, "rmse_all_hours"] - 1
+    return out
+
+
 # ------------------------------------------------------------------- figures
 def fig_scatter(df):
     ax = df.plot.scatter(x="rad_mean", y="cf", s=1, alpha=0.1, figsize=(6.4, 4.8))
@@ -238,17 +253,21 @@ def main():
     monthly = monthly_table(res, day_test)
     drift = yearly_drift(df)
     wf = walk_forward(df)
+    align = alignment_effect()
 
     lag.to_csv(OUT / "lag_check.csv", index=False)
     models.to_csv(OUT / "models.csv")
     monthly.to_csv(OUT / "monthly.csv")
     drift.to_csv(OUT / "drift.csv")
     wf.to_csv(OUT / "walk_forward.csv")
+    align.to_csv(OUT / "alignment_effect.csv")
     fig_scatter(df); fig_weeks(res); fig_monthly(monthly); fig_drift(drift)
 
     summary = (
         "# Results\n\n"
         f"Train: before {TRAIN_END}; test: from {TRAIN_END}. Metrics on daytime hours only.\n\n"
+        "## Effect of the one-hour shift (proportional model, all test hours)\n\n"
+        + align.round(4).to_markdown() + "\n\n"
         "## Lag check (should peak at 0)\n\n" + lag.round(4).to_markdown(index=False) + "\n\n"
         "## Models\n\n" + models.round(4).to_markdown() + "\n\n"
         f"## 90% interval (daytime)\n\ncoverage = {coverage:.3f}, mean width = {width:.4f}, "
